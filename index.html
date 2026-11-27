@@ -72,7 +72,7 @@
     <div class="score">SCORE <span id="hudScore">0</span></div>
     <div class="best">BEST <span id="hudBest">0</span></div>
   </div>
-  <div class="stamp">BEAT · 1127B</div>
+  <div class="stamp">BEAT · 1127C</div>
   <div class="beat-wrap">
     <div id="beatRing">
       <svg viewBox="0 0 74 74">
@@ -328,7 +328,7 @@ function popPerfect() {
 /* ================= 更新 ================= */
 let prevZ = 0;
 function update(dt) {
-  if (S.phase !== 'playing') return;
+  if (S.phase !== 'playing' || S.frozen) return;
   Beat.tick();
   prevZ = S.z;
   // 速度成长
@@ -689,6 +689,7 @@ updateHUD();
 /* ================= 调试接口（供自动化冒烟测试） ================= */
 window.__chroma = {
   S, switchColor, moveLane, jump, resetGame,
+  freeze: v => { S.frozen = v; },
   tileAt: (lane, z) => tiles.get(Math.floor(z / SEG) + ',' + lane) || null,
   aheadTile: (lookSec = 0.35) => tileUnder(S.lane, S.z + S.speedU * lookSec),
   beatDelta: () => Beat.nearestDelta(),
