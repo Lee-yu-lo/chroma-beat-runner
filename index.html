@@ -39,6 +39,7 @@
   #touchUI{ position:absolute; inset:0; pointer-events:none; display:none; }
   .tc{ position:absolute; pointer-events:auto; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.28); border-radius:14px; color:#fff; font-weight:800; display:flex; align-items:center; justify-content:center; backdrop-filter:blur(4px); }
   .tc:active{ background:rgba(255,255,255,.22); }
+  .cbtns .cbtn{ position:relative; }   /* 覆盖 .tc 的 absolute，避免 flex 内叠压 */
   #btnLeft{ left:16px; bottom:calc(96px + env(safe-area-inset-bottom)); width:64px; height:64px; font-size:26px; }
   #btnRight{ left:92px; bottom:calc(96px + env(safe-area-inset-bottom)); width:64px; height:64px; font-size:26px; }
   #btnJump{ right:16px; bottom:calc(96px + env(safe-area-inset-bottom)); width:110px; height:64px; font-size:17px; letter-spacing:2px; }
@@ -71,7 +72,7 @@
     <div class="score">SCORE <span id="hudScore">0</span></div>
     <div class="best">BEST <span id="hudBest">0</span></div>
   </div>
-  <div class="stamp">BEAT · 1127A</div>
+  <div class="stamp">BEAT · 1127B</div>
   <div class="beat-wrap">
     <div id="beatRing">
       <svg viewBox="0 0 74 74">
