@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<link rel="icon" href="data:,">
+<title>霓虹节拍跑酷 · Chroma Beat Runner</title>
+<style>
+  :root{ --red:#FF3B5C; --blue:#00B4FF; --yellow:#FFD600; --bg:#0A0E1A; }
+  *{ margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ width:100%; height:100%; overflow:hidden; background:var(--bg); font-family:'PingFang SC','Microsoft YaHei',system-ui,sans-serif; touch-action:none; user-select:none; -webkit-user-select:none; }
+  #cv{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+
+  /* ---------- HUD ---------- */
+  #hud{ position:absolute; inset:0; pointer-events:none; color:#fff; }
+  .hud-tl{ position:absolute; top:calc(10px + env(safe-area-inset-top)); left:14px; line-height:1.35; }
+  .hud-tl .dist{ font-size:30px; font-weight:900; letter-spacing:1px; text-shadow:0 0 14px rgba(0,180,255,.5); }
+  .hud-tl .score{ font-size:15px; font-weight:700; color:#BFE9FF; }
+  .hud-tl .best{ font-size:11px; color:rgba(255,255,255,.55); }
+  .stamp{ position:absolute; top:calc(12px + env(safe-area-inset-top)); right:14px; font-size:11px; font-weight:800; letter-spacing:2px; color:rgba(255,255,255,.5); border:1px solid rgba(255,255,255,.25); border-radius:4px; padding:3px 7px; }
+
+  /* 节拍环 + 连击 */
+  .beat-wrap{ position:absolute; top:calc(14px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%); text-align:center; }
+  #beatRing{ width:74px; height:74px; margin:0 auto; position:relative; }
+  #beatRing svg{ position:absolute; inset:0; }
+  .combo-num{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .combo-num b{ font-size:22px; font-weight:900; color:#fff; text-shadow:0 0 10px currentColor; }
+  .combo-num i{ font-style:normal; font-size:8px; color:rgba(255,255,255,.6); letter-spacing:1px; }
+  #resBar{ width:74px; height:5px; margin:5px auto 0; background:rgba(255,255,255,.14); border-radius:3px; overflow:hidden; }
+  #resFill{ height:100%; width:0%; background:linear-gradient(90deg,#FF3B5C,#FFD600,#00B4FF); border-radius:3px; transition:width .1s linear; }
+  #resTxt{ font-size:9px; color:rgba(255,255,255,.55); letter-spacing:1px; margin-top:3px; }
+  #chainTxt{ position:absolute; top:calc(96px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%); font-size:13px; font-weight:800; color:#FFE44D; text-shadow:0 0 8px rgba(255,214,0,.6); opacity:0; transition:opacity .3s; }
+
+  #perfectPop{ position:absolute; top:38%; left:50%; transform:translate(-50%,-50%); font-size:26px; font-weight:900; color:#FFD600; text-shadow:0 0 18px rgba(255,214,0,.8); opacity:0; pointer-events:none; }
+  #perfectPop.show{ animation:pop .55s ease-out; }
+  @keyframes pop{ 0%{opacity:0; transform:translate(-50%,-50%) scale(.6);} 25%{opacity:1; transform:translate(-50%,-50%) scale(1.15);} 100%{opacity:0; transform:translate(-50%,-60%) scale(1);} }
+
+  /* ---------- 触控按钮（移动端） ---------- */
+  #touchUI{ position:absolute; inset:0; pointer-events:none; display:none; }
+  .tc{ position:absolute; pointer-events:auto; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.28); border-radius:14px; color:#fff; font-weight:800; display:flex; align-items:center; justify-content:center; backdrop-filter:blur(4px); }
+  .tc:active{ background:rgba(255,255,255,.22); }
+  #btnLeft{ left:16px; bottom:calc(96px + env(safe-area-inset-bottom)); width:64px; height:64px; font-size:26px; }
+  #btnRight{ left:92px; bottom:calc(96px + env(safe-area-inset-bottom)); width:64px; height:64px; font-size:26px; }
+  #btnJump{ right:16px; bottom:calc(96px + env(safe-area-inset-bottom)); width:110px; height:64px; font-size:17px; letter-spacing:2px; }
+  .cbtns{ position:absolute; left:50%; transform:translateX(-50%); bottom:calc(18px + env(safe-area-inset-bottom)); display:flex; gap:14px; }
+  .cbtn{ width:70px; height:56px; border-radius:14px; font-size:14px; border-width:2px; }
+  #cbtnRed{ background:rgba(255,59,92,.22); border-color:var(--red); box-shadow:0 0 12px rgba(255,59,92,.35); }
+  #cbtnBlue{ background:rgba(0,180,255,.22); border-color:var(--blue); box-shadow:0 0 12px rgba(0,180,255,.35); }
+  #cbtnYellow{ background:rgba(255,214,0,.2); border-color:var(--yellow); box-shadow:0 0 12px rgba(255,214,0,.35); }
+
+  /* ---------- 覆盖层 ---------- */
+  .ovl{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; background:rgba(7,10,20,.86); backdrop-filter:blur(6px); color:#fff; text-align:center; padding:24px; z-index:10; }
+  .ovl h1{ font-size:34px; font-weight:900; letter-spacing:2px; background:linear-gradient(90deg,var(--red),var(--yellow),var(--blue)); -webkit-background-clip:text; background-clip:text; color:transparent; margin-bottom:6px; }
+  .ovl .sub{ font-size:13px; color:rgba(255,255,255,.65); margin-bottom:22px; letter-spacing:1px; }
+  .rules{ font-size:12.5px; line-height:2; color:rgba(255,255,255,.82); text-align:left; margin-bottom:24px; max-width:420px; }
+  .rules b{ color:#FFD600; }
+  .rules .k{ display:inline-block; background:rgba(255,255,255,.12); border-radius:4px; padding:0 6px; font-size:11px; margin:0 2px; }
+  .bigbtn{ pointer-events:auto; cursor:pointer; border:none; border-radius:999px; padding:14px 44px; font-size:17px; font-weight:900; letter-spacing:3px; color:#0A0E1A; background:linear-gradient(90deg,#FFD600,#FF3B5C); box-shadow:0 0 26px rgba(255,120,60,.5); }
+  .bigbtn:active{ transform:scale(.96); }
+  #ovlOver .final{ font-size:52px; font-weight:900; margin:8px 0 2px; text-shadow:0 0 24px rgba(0,180,255,.5); }
+  #ovlOver .meta{ font-size:13px; color:rgba(255,255,255,.7); line-height:1.9; margin-bottom:24px; }
+  .hint{ margin-top:14px; font-size:11px; color:rgba(255,255,255,.45); }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="hud">
+  <div class="hud-tl">
+    <div class="dist"><span id="hudDist">0</span><span style="font-size:14px;opacity:.6"> m</span></div>
+    <div class="score">SCORE <span id="hudScore">0</span></div>
+    <div class="best">BEST <span id="hudBest">0</span></div>
+  </div>
+  <div class="stamp">BEAT · 1127A</div>
+  <div class="beat-wrap">
+    <div id="beatRing">
+      <svg viewBox="0 0 74 74">
+        <circle cx="37" cy="37" r="34" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="3"/>
+        <circle id="beatDot" cx="37" cy="37" r="34" fill="none" stroke="#FFD600" stroke-width="3" stroke-dasharray="213.6" stroke-dashoffset="0" transform="rotate(-90 37 37)"/>
+      </svg>
+      <div class="combo-num"><b id="hudCombo">0</b><i>COMBO</i></div>
+    </div>
+    <div id="resBar"><div id="resFill"></div></div>
+    <div id="resTxt">RESONANCE</div>
+  </div>
+  <div id="chainTxt">同色链 ×<span id="chainNum">0</span></div>
+  <div id="perfectPop">节拍 PERFECT!</div>
+</div>
+
+<div id="touchUI">
+  <button class="tc" id="btnLeft">←</button>
+  <button class="tc" id="btnRight">→</button>
+  <button class="tc" id="btnJump">跳跃</button>
+  <div class="cbtns">
+    <button class="tc cbtn" id="cbtnRed">红·撞</button>
+    <button class="tc cbtn" id="cbtnBlue">蓝·跳</button>
+    <button class="tc cbtn" id="cbtnYellow">黄·速</button>
+  </div>
+</div>
+
+<div class="ovl" id="ovlMenu">
+  <h1>霓虹节拍跑酷</h1>
+  <div class="sub">CHROMA BEAT RUNNER · 机制简化 × 节拍创新版</div>
+  <div class="rules">
+    <b>◆ 三色态</b>：踩块必须与你的颜色一致 —— <span style="color:var(--red)">红·冲撞</span> 可撞碎同色障碍 / <span style="color:var(--blue)">蓝·轻盈</span> 跳高 35% / <span style="color:var(--yellow)">黄·极速</span> 提速并吸附金币<br>
+    <b>◆ 节拍共振（创新）</b>：换色踩中节拍点 <span class="k">±0.15s</span> = PERFECT 连击，攒满共振槽触发 <b>6 秒共振时刻</b>：双倍得分 + 全场吸币，音乐随之变奏<br>
+    <b>◆ 同色链</b>：连续踏过与你同色的块，链数越高加分越多<br>
+    <b>◆ 操作</b>：<span class="k">A/D</span> 变道 <span class="k">W/空格</span> 跳 <span class="k">1/2/3</span> 换色 · 手机滑动+底部按钮
+  </div>
+  <button class="bigbtn" id="btnStart">开始奔跑</button>
+  <div class="hint">按 空格 / 回车 也可开始 · P 暂停</div>
+</div>
+
+<div class="ovl" id="ovlOver" style="display:none">
+  <h1>RUN OVER</h1>
+  <div class="final" id="ovScore">0</div>
+  <div class="meta" id="ovMeta"></div>
+  <button class="bigbtn" id="btnRetry">再来一局</button>
+  <div class="hint">空格 / 回车 快速重开</div>
+</div>
+
+<div class="ovl" id="ovlPause" style="display:none">
+  <h1 style="font-size:26px">已暂停</h1>
+  <button class="bigbtn" id="btnResume">继续</button>
+</div>
+
+<script>
+(() => {
+'use strict';
+/* ================= 常量 ================= */
+const COLORS = {
+  red:    { id:'red',    hex:'#FF3B5C', name:'冲撞', note:523.25, glow:'rgba(255,59,92,.55)' },
+  blue:   { id:'blue',   hex:'#00B4FF', name:'轻盈', note:659.25, glow:'rgba(0,180,255,.55)' },
+  yellow: { id:'yellow', hex:'#FFD600', name:'极速', note:783.99, glow:'rgba(255,214,0,.55)' }
+};
+const PIDS = ['red','blue','yellow'];
+const LANE_W = 2.45, SEG = 11.5, UPM = 2.0, VISIBLE = 150;
+const CAM_H = 4.6, CAM_BACK = 6.4;
+const GRAVITY = 42, JUMP_V = 14.2, BLUE_MULT = Math.sqrt(1.35);
+const INITIAL_SPEED = 19.5, SPEED_STEP = 1.8, MAX_LEVEL = 16;
+const GRACE = 0.15, BEAT_WIN = 0.15;
+const RESO_MAX = 100, RESO_TIME = 6;
+
+/* ================= 状态 ================= */
+const S = {
+  phase: 'menu',           // menu | playing | paused | over
+  z: 0, speedU: INITIAL_SPEED, level: 0,
+  lane: 1, px: 0,          // lane index 0..2, world x
+  y: 0, vy: 0, airborne: false,
+  color: 'red',
+  score: 0, dist: 0,
+  combo: 0, bestCombo: 0, perfectCount: 0,
+  chain: 0, lastTileKey: null,
+  reso: 0, resoT: 0,
+  graceT: 0, dead: false,
+  best: +(localStorage.getItem('cbr_best') || 0)
+};
+let tiles = new Map();     // key "seg,lane" -> {color, obs:{color}|null, z0}
+let coins = [];            // {z, lane, taken}
+let genSeg = 0;
+let smashFx = [], popFx = [];
+
+/* ================= 节拍时钟（创新核心） ================= */
+const Beat = {
+  bpm: 96, t0: 0, nextT: 0, lastT: 0, pulse: 0, audio: null, master: null,
+  init() {
+    if (this.audio) return;
+    try {
+      this.audio = new (window.AudioContext || window.webkitAudioContext)();
+      this.master = this.audio.createGain();
+      this.master.gain.value = 0.55;
+      this.master.connect(this.audio.destination);
+    } catch (e) { this.audio = null; }
+    this.t0 = now(); this.nextT = this.t0; this.lastT = this.t0;
+  },
+  bpmNow() { return Math.min(168, 96 + S.level * 5); },
+  tick() {
+    if (S.phase !== 'playing') return;
+    this.bpm = this.bpmNow();
+    const spb = 60 / this.bpm;
+    while (this.nextT < now() + 0.12) {
+      this.lastT = this.nextT;
+      this.scheduleSounds(this.nextT, spb);
+      this.nextT += spb;
+    }
+    // 环形进度
+    const frac = 1 - Math.max(0, (this.nextT - now()) / spb);
+    beatDot.setAttribute('stroke-dashoffset', (213.6 * (1 - frac)).toFixed(1));
+    this.pulse = Math.max(0, this.pulse - 0.04);
+  },
+  scheduleSounds(t, spb) {
+    if (!this.audio) return;
+    const A = this.audio;
+    const at = Math.max(A.currentTime, t - now() + A.currentTime);
+    // kick
+    { const o = A.createOscillator(), g = A.createGain();
+      o.frequency.setValueAtTime(150, at); o.frequency.exponentialRampToValueAtTime(48, at + 0.12);
+      g.gain.setValueAtTime(0.9, at); g.gain.exponentialRampToValueAtTime(0.001, at + 0.16);
+      o.connect(g); g.connect(this.master); o.start(at); o.stop(at + 0.2); }
+    // hat offbeat
+    { const at2 = at + spb / 2; const buf = A.createBuffer(1, 2205, 44100); const d = buf.getChannelData(0);
+      for (let i = 0; i < 2205; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / 2205);
+      const src = A.createBufferSource(); src.buffer = buf;
+      const f = A.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 6000;
+      const g = A.createGain(); g.gain.setValueAtTime(0.25, at2); g.gain.exponentialRampToValueAtTime(0.001, at2 + 0.05);
+      src.connect(f); f.connect(g); g.connect(this.master); src.start(at2); }
+    // bass：小调走向随速度上移
+    const roots = [110, 110, 130.8, 98];
+    const root = roots[(Math.floor(this.lastT / spb / 4)) % 4] * (1 + S.level * 0.006);
+    { const o = A.createOscillator(), g = A.createGain(); o.type = 'sawtooth';
+      o.frequency.value = root;
+      const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 320 + S.level * 60;
+      g.gain.setValueAtTime(0.16, at); g.gain.exponentialRampToValueAtTime(0.001, at + spb * 0.85);
+      o.connect(f); f.connect(g); g.connect(this.master); o.start(at); o.stop(at + spb); }
+    // 共振时刻：额外高音琶音
+    if (S.resoT > 0) {
+      const arp = [root * 4, root * 5, root * 6][Math.floor(t * this.bpm / 60) % 3];
+      const o = A.createOscillator(), g = A.createGain(); o.type = 'triangle'; o.frequency.value = arp;
+      g.gain.setValueAtTime(0.12, at); g.gain.exponentialRampToValueAtTime(0.001, at + 0.18);
+      o.connect(g); g.connect(this.master); o.start(at); o.stop(at + 0.2);
+    }
+  },
+  nearestDelta() {  // 距最近节拍点的时间差（秒）
+    const spb = 60 / this.bpm, t = now();
+    const d1 = Math.abs(t - this.lastT), d2 = Math.abs(this.nextT - t);
+    return Math.min(d1, d2);
+  }
+};
+const now = () => performance.now() / 1000;
+
+/* ================= 音效 ================= */
+function blip(note, up, type = 'triangle', vol = 0.3) {
+  if (!Beat.audio) return;
+  const A = Beat.audio, t = A.currentTime;
+  const o = A.createOscillator(), g = A.createGain();
+  o.type = type; o.frequency.value = note * Math.pow(2, Math.min(up, 12) / 12);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+  o.connect(g); g.connect(Beat.master); o.start(t); o.stop(t + 0.16);
+}
+function thud() {
+  if (!Beat.audio) return;
+  const A = Beat.audio, t = A.currentTime;
+  const buf = A.createBuffer(1, 4410, 44100), d = buf.getChannelData(0);
+  for (let i = 0; i < 4410; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / 4410) * 0.9;
+  const src = A.createBufferSource(); src.buffer = buf;
+  const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
+  const g = A.createGain(); g.gain.value = 0.6;
+  src.connect(f); f.connect(g); g.connect(Beat.master); src.start(t);
+  blip(98, 0, 'square', 0.35);
+}
+function dieSound() {
+  if (!Beat.audio) return;
+  const A = Beat.audio, t = A.currentTime;
+  const o = A.createOscillator(), g = A.createGain();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(330, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.6);
+  g.gain.setValueAtTime(0.4, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+  o.connect(g); g.connect(Beat.master); o.start(t); o.stop(t + 0.65);
+}
+
+/* ================= 生成 ================= */
+function genAhead() {
+  while (genSeg * SEG < S.z + VISIBLE + SEG * 3) {
+    const distM = genSeg * SEG / UPM;
+    const safe = genSeg < 3;   // 出生安全跑道：前3段无断层无障碍
+    const gapP = safe ? 0 : Math.min(0.28, 0.04 + distM / 2200 * 0.2);
+    const obsP = safe ? 0 : Math.min(0.5, 0.1 + distM / 1600 * 0.38);
+    let walkable = 0;
+    for (let ln = 0; ln < 3; ln++) {
+      const gap = Math.random() < gapP;
+      if (!gap) walkable++;
+      const tc = PIDS[(Math.random() * 3) | 0];
+      tiles.set(genSeg + ',' + ln, {
+        color: tc,
+        obs: (!gap && Math.random() < obsP) ? { color: tc, z: genSeg * SEG + SEG * 0.55, dead: false } : null,  // 障碍=地块同色，同色即可撞碎
+        gap, z0: genSeg * SEG
+      });
+      if (!gap && Math.random() < 0.4) coins.push({ z: genSeg * SEG + SEG * 0.8, lane: ln, taken: false });
+    }
+    if (walkable === 0) { // 保底：中缝必有路
+      const t = tiles.get(genSeg + ',1');
+      t.gap = false; t.color = PIDS[(Math.random() * 3) | 0];
+    }
+    genSeg++;
+  }
+}
+function tileUnder(lane, z) {
+  const seg = Math.floor(z / SEG);
+  return tiles.get(seg + ',' + lane) || null;
+}
+
+/* ================= 核心动作 ================= */
+function moveLane(d) {
+  if (S.phase !== 'playing') return;
+  S.lane = Math.max(0, Math.min(2, S.lane + d));
+  blip(440, 0, 'sine', 0.15);
+}
+function jump() {
+  if (S.phase !== 'playing') return;
+  if (S.airborne) return;
+  S.vy = JUMP_V * (S.color === 'blue' ? BLUE_MULT : 1);
+  S.airborne = true;
+  blip(392, S.color === 'blue' ? 7 : 0, 'sine', 0.25);
+}
+function switchColor(c) {
+  if (S.phase !== 'playing' || c === S.color) return;
+  const d = Beat.nearestDelta();
+  const perfect = d <= BEAT_WIN;
+  S.color = c;
+  if (perfect) {
+    S.combo++; S.perfectCount++;
+    S.bestCombo = Math.max(S.bestCombo, S.combo);
+    S.score += 25 * (1 + S.combo * 0.1);
+    S.reso = Math.min(RESO_MAX, S.reso + 18);
+    if (S.reso >= RESO_MAX && S.resoT <= 0) { S.resoT = RESO_TIME; }
+    popPerfect();
+    blip(COLORS[c].note, S.combo, 'triangle', 0.35);
+  } else {
+    S.combo = 0;
+    blip(COLORS[c].note, 0, 'triangle', 0.22);
+  }
+}
+function popPerfect() {
+  const el = document.getElementById('perfectPop');
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+}
+
+/* ================= 更新 ================= */
+let prevZ = 0;
+function update(dt) {
+  if (S.phase !== 'playing') return;
+  Beat.tick();
+  prevZ = S.z;
+  // 速度成长
+  const m = S.z / UPM;
+  S.level = Math.min(MAX_LEVEL, Math.floor(m / 100));
+  const boost = S.color === 'yellow' ? 1.12 : 1;
+  S.speedU = (INITIAL_SPEED + S.level * SPEED_STEP) * boost;
+  S.z += S.speedU * dt;
+  S.dist = S.z / UPM;
+  S.score += (S.speedU * dt / UPM) * (S.resoT > 0 ? 2 : 1) * (1 + S.combo * 0.05);
+
+  // 横移插值
+  const tx = (S.lane - 1) * LANE_W;
+  S.px += (tx - S.px) * Math.min(1, dt * 14);
+
+  // 垂直物理 + 落点判定
+  const t = tileUnder(S.lane, S.z);
+  if (S.airborne) {
+    S.vy -= GRAVITY * dt; S.y += S.vy * dt;
+    if (S.vy < 0 && S.y <= 0) {
+      if (t && !t.gap) { S.y = 0; S.vy = 0; S.airborne = false; }
+      else if (S.y < -2.6) return die('坠入断层');
+    }
+  } else {
+    if (!t || t.gap) { S.airborne = true; S.vy = Math.min(S.vy, 0); }  // 走出边缘
+  }
+
+  // 颜色宽容 / 死亡
+  if (t && !t.gap && S.y <= 0.5) {
+    if (t.color === S.color) {
+      S.graceT = 0;
+      const key = Math.floor(S.z / SEG) + ',' + S.lane;
+      if (key !== S.lastTileKey) {
+        S.lastTileKey = key; S.chain++;
+        S.score += (5 + S.chain) * (S.resoT > 0 ? 2 : 1);
+      }
+    } else {
+      S.graceT += dt;
+      if (S.graceT > GRACE) return die('踩错颜色');
+    }
+  } else S.graceT = 0;
+
+  // 障碍碰撞
+  for (const [, tl] of tiles) {
+    if (!tl.obs || tl.obs.dead) continue;
+    const o = tl.obs;
+    if (o.lane === undefined) o.lane = null;
+  }
+  for (let ln = 0; ln < 3; ln++) {
+    const tl = tiles.get(Math.floor(S.z / SEG) + ',' + ln);
+    if (!tl || !tl.obs || tl.obs.dead) continue;
+    const oz = tl.obs.z;
+    if (prevZ < oz && S.z >= oz && S.px === (ln - 1) * LANE_W || Math.abs(S.z - oz) < 1.1 && Math.abs(S.px - (ln - 1) * LANE_W) < LANE_W * 0.6) {
+      if (S.y > 1.75) continue;                       // 跳过了
+      if (S.color === tl.obs.color) {                 // 同色撞碎
+        tl.obs.dead = true;
+        S.score += 150 * (S.resoT > 0 ? 2 : 1);
+        smashFx.push({ x: (ln - 1) * LANE_W, y: 0.9, z: oz, c: COLORS[tl.obs.color].hex, t: 0 });
+        thud();
+      } else if (S.y <= 1.75) return die('撞上异色障碍');
+    }
+  }
+
+  // 金币
+  for (const c of coins) {
+    if (c.taken) continue;
+    const near = Math.abs(c.z - S.z) < (S.resoT > 0 ? 2.2 : 1.2);
+    const laneOK = S.resoT > 0 || c.lane === S.lane;
+    if (near && laneOK && S.y < 2.2) {
+      c.taken = true;
+      S.score += 10 * (S.resoT > 0 ? 2 : 1);
+      blip(1046, 0, 'sine', 0.2);
+      popFx.push({ x: (c.lane - 1) * LANE_W, y: 1.1, z: c.z, t: 0, txt: '+10' });
+    }
+  }
+
+  // 共振倒计时
+  if (S.resoT > 0) { S.resoT -= dt; S.reso = RESO_MAX * (S.resoT / RESO_TIME); }
+  else if (S.reso > 0) S.reso = Math.max(0, S.reso - dt * 2);  // 缓慢衰减
+
+  // 特效
+  for (const f of smashFx) f.t += dt;
+  smashFx = smashFx.filter(f => f.t < 0.5);
+  for (const f of popFx) f.t += dt;
+  popFx = popFx.filter(f => f.t < 0.7);
+
+  genAhead();
+  if (tiles.size > 4000) tiles = new Map([...tiles].filter(([k]) => +k.split(',')[0] > Math.floor(S.z / SEG) - 10));
+  coins = coins.filter(c => !c.taken && c.z > S.z - 20);
+  updateHUD();
+}
+function die(reason) {
+  S.dead = true; S.phase = 'over';
+  dieSound();
+  S.best = Math.max(S.best, Math.floor(S.score));
+  localStorage.setItem('cbr_best', S.best);
+  document.getElementById('ovScore').textContent = Math.floor(S.score);
+  document.getElementById('ovMeta').innerHTML =
+    `奔距 <b style="color:#BFE9FF">${Math.floor(S.dist)} m</b> · 节拍 PERFECT ×<b style="color:#FFD600">${S.perfectCount}</b> · 最高连击 <b style="color:#FFD600">${S.bestCombo}</b><br>死亡原因：${reason} · 历史最佳 <b style="color:#fff">${S.best}</b>`;
+  document.getElementById('ovlOver').style.display = 'flex';
+}
+
+/* ================= HUD ================= */
+const $ = id => document.getElementById(id);
+function updateHUD() {
+  $('hudDist').textContent = Math.floor(S.dist);
+  $('hudScore').textContent = Math.floor(S.score);
+  $('hudBest').textContent = S.best;
+  $('hudCombo').textContent = S.combo;
+  $('hudCombo').parentElement.style.color = S.combo > 0 ? COLORS[S.color].hex : '#fff';
+  $('resFill').style.width = (S.reso / RESO_MAX * 100) + '%';
+  $('resTxt').textContent = S.resoT > 0 ? `共振 ×2 · ${S.resoT.toFixed(1)}s` : 'RESONANCE';
+  $('resTxt').style.color = S.resoT > 0 ? '#FFD600' : 'rgba(255,255,255,.55)';
+  const ct = $('chainTxt');
+  if (S.chain >= 2) { ct.style.opacity = 1; $('chainNum').textContent = S.chain; }
+  else ct.style.opacity = 0;
+}
+
+/* ================= 渲染 ================= */
+const cv = $('cv'), ctx = cv.getContext('2d');
+let W = 0, H = 0;
+function resize() { W = cv.width = innerWidth * devicePixelRatio; H = cv.height = innerHeight * devicePixelRatio; ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); }
+addEventListener('resize', resize); resize();
+const vw = () => innerWidth, vh = () => innerHeight;
+
+function proj(wx, wy, wz) {
+  const camZ = S.z - CAM_BACK;
+  const dz = wz - camZ;
+  if (dz < 0.4) return null;
+  const f = vh() * 1.05;
+  const camX = S.px * 0.55;
+  return { x: vw() / 2 + (wx - camX) * f / dz, y: vh() * 0.34 + (CAM_H - wy) * f / dz, s: f / dz };
+}
+function quad(a, b, c, d, fill) {
+  ctx.beginPath();
+  ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y);
+  ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+}
+function render() {
+  const w = vw(), h = vh();
+  // 背景
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, '#0A0E1A'); g.addColorStop(0.34, '#12182B'); g.addColorStop(0.55, '#0C1222'); g.addColorStop(1, '#070A14');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  // 星点
+  ctx.fillStyle = 'rgba(255,255,255,.35)';
+  for (let i = 0; i < 40; i++) {
+    const sx = (i * 137.5) % w, sy = ((i * 89.3) % (h * 0.3));
+    ctx.fillRect(sx, sy, 1.6, 1.6);
+  }
+  const glow = COLORS[S.color].glow;
+  // 地平线光晕（共振时增强）
+  const hg = ctx.createRadialGradient(w / 2, h * 0.34, 10, w / 2, h * 0.34, w * 0.55);
+  hg.addColorStop(0, S.resoT > 0 ? 'rgba(255,214,0,.4)' : glow.replace('.55', '.3'));
+  hg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = hg; ctx.fillRect(0, h * 0.15, w, h * 0.4);
+
+  // 远→近画块
+  const camZ = S.z - CAM_BACK;
+  const fromSeg = Math.floor(camZ / SEG), toSeg = Math.floor((camZ + VISIBLE) / SEG);
+  const segs = [];
+  for (let s = toSeg; s >= fromSeg; s--) segs.push(s);
+  for (const seg of segs) {
+    for (let ln = 0; ln < 3; ln++) {
+      const tl = tiles.get(seg + ',' + ln);
+      if (!tl) continue;
+      const z0 = seg * SEG, z1 = z0 + SEG;
+      const lx = (ln - 1) * LANE_W;
+      if (z1 < camZ + 0.4) continue;
+      const a = proj(lx - LANE_W / 2, 0, Math.max(z0, camZ + 0.4));
+      const b = proj(lx + LANE_W / 2, 0, Math.max(z0, camZ + 0.4));
+      const c = proj(lx + LANE_W / 2, 0, z1);
+      const d = proj(lx - LANE_W / 2, 0, z1);
+      if (!a || !b || !c || !d) continue;
+      if (tl.gap) {
+        quad(a, b, c, d, 'rgba(8,10,18,.9)');       // 断层
+        ctx.strokeStyle = 'rgba(255,59,92,.35)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(d.x, d.y);
+        ctx.moveTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.stroke();
+      } else {
+        const base = COLORS[tl.color].hex;
+        quad(a, b, c, d, base);
+        // 顶面亮/暗 + 纹理线
+        ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = Math.max(1, b.s * 0.03);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.strokeStyle = 'rgba(0,0,0,.28)';
+        const m = proj(lx, 0, z0 + SEG * 0.5);
+        if (m) { ctx.beginPath(); ctx.moveTo(m.x - (b.x - a.x) * 0.4, m.y); ctx.lineTo(m.x + (b.x - a.x) * 0.4, m.y); ctx.stroke(); }
+        // 障碍
+        if (tl.obs && !tl.obs.dead) {
+          const oc = COLORS[tl.obs.color].hex;
+          const oz = Math.max(tl.obs.z, camZ + 1);
+          const bl = proj(lx - LANE_W * 0.38, 0, oz), br = proj(lx + LANE_W * 0.38, 0, oz);
+          const tl2 = proj(lx - LANE_W * 0.38, 1.7, oz), tr2 = proj(lx + LANE_W * 0.38, 1.7, oz);
+          const bz = oz + 1.2;
+          const bl2 = proj(lx - LANE_W * 0.38, 0, bz), br2 = proj(lx + LANE_W * 0.38, 0, bz);
+          const tl3 = proj(lx - LANE_W * 0.38, 1.7, bz), tr3 = proj(lx + LANE_W * 0.38, 1.7, bz);
+          if (bl && br && tl2 && tr2) {
+            if (bl2 && tl3) { quad(tl2, tr2, tr3, tl3, shade(oc, -35)); }   // 顶面
+            quad(bl, br, tr2, tl2, oc);                                     // 正面
+            ctx.fillStyle = 'rgba(255,255,255,.85)';
+            ctx.fillRect((tl2.x + tr2.x) / 2 - bl.s * 0.35, tl2.y - bl.s * 0.12, bl.s * 0.7, Math.max(2, bl.s * 0.05));
+          }
+        }
+      }
+    }
+  }
+  // 金币
+  for (const c of coins) {
+    if (c.taken || c.z < camZ + 0.5) continue;
+    const p = proj((c.lane - 1) * LANE_W, 1.05 + Math.sin(now() * 4 + c.z) * 0.12, c.z);
+    if (!p) continue;
+    const r = Math.max(2, p.s * 0.28);
+    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 7);
+    ctx.fillStyle = '#FFD600'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1; ctx.stroke();
+  }
+  // 撞碎特效
+  for (const f of smashFx) {
+    const p = proj(f.x, f.y, f.z); if (!p) continue;
+    const al = 1 - f.t / 0.5;
+    ctx.strokeStyle = f.c; ctx.globalAlpha = al; ctx.lineWidth = 3;
+    for (let i = 0; i < 6; i++) {
+      const ang = i / 6 * Math.PI * 2 + f.t * 6, dist = f.t * 220;
+      ctx.beginPath(); ctx.moveTo(p.x + Math.cos(ang) * dist * p.s * 0.02, p.y + Math.sin(ang) * dist * p.s * 0.02);
+      ctx.lineTo(p.x + Math.cos(ang) * (dist + 30) * p.s * 0.02, p.y + Math.sin(ang) * (dist + 30) * p.s * 0.02); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  for (const f of popFx) {
+    const p = proj(f.x, f.y + f.t * 1.6, f.z); if (!p) continue;
+    ctx.globalAlpha = 1 - f.t / 0.7;
+    ctx.fillStyle = '#FFD600'; ctx.font = `800 ${Math.max(10, p.s * 0.35)}px sans-serif`;
+    ctx.fillText(f.txt, p.x, p.y); ctx.globalAlpha = 1;
+  }
+  // 玩家影子
+  const sh = proj(S.px, 0.02, S.z);
+  if (sh) {
+    ctx.beginPath(); ctx.ellipse(sh.x, sh.y, Math.max(4, sh.s * 0.55), Math.max(2, sh.s * 0.16), 0, 0, 7);
+    ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fill();
+  }
+  // 玩家
+  const pp = proj(S.px, S.y + 0.55, S.z);
+  if (pp) {
+    const r = Math.max(8, pp.s * 0.62);
+    const hex = COLORS[S.color].hex;
+    ctx.shadowColor = hex; ctx.shadowBlur = S.resoT > 0 ? 40 : 18;
+    ctx.fillStyle = hex;
+    ctx.beginPath(); ctx.roundRect(pp.x - r / 2, pp.y - r * 0.85, r, r * 1.7, r * 0.3); ctx.fill();
+    ctx.shadowBlur = 0;
+    // 眼睛
+    ctx.fillStyle = 'rgba(10,14,26,.9)';
+    const ey = pp.y - r * 0.35, es = Math.max(1.5, r * 0.13);
+    ctx.beginPath(); ctx.arc(pp.x - r * 0.18, ey, es, 0, 7); ctx.arc(pp.x + r * 0.18, ey, es, 0, 7); ctx.fill();
+    // 色态小标签
+    if (S.y > 0.4) {
+      ctx.fillStyle = 'rgba(255,255,255,.75)';
+      ctx.font = `800 ${Math.max(9, r * 0.32)}px sans-serif`;
+      ctx.fillText(COLORS[S.color].name, pp.x - r * 0.4, pp.y - r * 1.15);
+    }
+  }
+  // 共振扫描线
+  if (S.resoT > 0) {
+    ctx.strokeStyle = `rgba(255,214,0,${0.25 + Math.sin(now() * 10) * 0.12})`;
+    ctx.lineWidth = 2;
+    const y = h * 0.34;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+  // 速度线
+  const sl = Math.min(0.5, (S.speedU - INITIAL_SPEED) / 60);
+  if (sl > 0.05 || S.resoT > 0) {
+    ctx.strokeStyle = `rgba(255,255,255,${S.resoT > 0 ? 0.3 : sl * 0.25})`;
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 10; i++) {
+      const x = (i * 173.3 + (S.z * 40) % 173.3) % w, len = 40 + (i % 3) * 30;
+      ctx.beginPath(); ctx.moveTo(x, h * 0.36); ctx.lineTo(x + len * 0.4, h * 0.36 + len); ctx.stroke();
+    }
+  }
+}
+function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.max(0, Math.min(255, (n >> 16) + amt)), g2 = Math.max(0, Math.min(255, ((n >> 8) & 255) + amt)), b = Math.max(0, Math.min(255, (n & 255) + amt));
+  return `rgb(${r},${g2},${b})`;
+}
+
+/* ================= 主循环 ================= */
+let lastT2 = now();
+function loop() {
+  const t = now();
+  const dt = Math.min(0.05, t - lastT2);
+  lastT2 = t;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* ================= 控制 ================= */
+function resetGame() {
+  Object.assign(S, { phase: 'playing', z: 0, speedU: INITIAL_SPEED, level: 0, lane: 1, px: 0, y: 0, vy: 0, airborne: false,
+    color: 'red', score: 0, dist: 0, combo: 0, bestCombo: 0, perfectCount: 0, chain: 0, lastTileKey: null, reso: 0, resoT: 0, graceT: 0, dead: false });
+  tiles = new Map(); coins = []; genSeg = 0; smashFx = []; popFx = [];
+  Beat.init();
+  Beat.t0 = now(); Beat.nextT = now(); Beat.lastT = now();
+  $('ovlMenu').style.display = 'none';
+  $('ovlOver').style.display = 'none';
+  $('ovlPause').style.display = 'none';
+  updateHUD();
+}
+function togglePause() {
+  if (S.phase === 'playing') { S.phase = 'paused'; $('ovlPause').style.display = 'flex'; }
+  else if (S.phase === 'paused') {
+    S.phase = 'playing';
+    Beat.nextT = now() + 0.05; Beat.lastT = now();
+    lastT2 = now();
+    $('ovlPause').style.display = 'none';
+  }
+}
+addEventListener('keydown', e => {
+  if (['Space', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'ArrowDown'].includes(e.code)) e.preventDefault();
+  if (e.repeat) return;
+  const k = e.key.toLowerCase();
+  if (k === 'p' || e.code === 'Escape') { if (S.phase === 'playing' || S.phase === 'paused') togglePause(); return; }
+  if (S.phase === 'menu' || S.phase === 'over') { if (e.code === 'Space' || e.code === 'Enter') resetGame(); return; }
+  if (S.phase !== 'playing') return;
+  if (k === 'a' || e.code === 'ArrowLeft') moveLane(-1);
+  else if (k === 'd' || e.code === 'ArrowRight') moveLane(1);
+  else if (k === 'w' || e.code === 'ArrowUp' || e.code === 'Space') jump();
+  else if (k === '1' || k === 'j') switchColor('red');
+  else if (k === '2' || k === 'k') switchColor('blue');
+  else if (k === '3' || k === 'l') switchColor('yellow');
+});
+
+/* 触控：滑动变道/跳跃 + 按钮 */
+let tsX = 0, tsY = 0, tsT = 0;
+cv.addEventListener('touchstart', e => { const t0 = e.changedTouches[0]; tsX = t0.clientX; tsY = t0.clientY; tsT = Date.now(); }, { passive: true });
+cv.addEventListener('touchend', e => {
+  const t0 = e.changedTouches[0], dx = t0.clientX - tsX, dy = t0.clientY - tsY;
+  if (Date.now() - tsT > 600) return;
+  if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy)) moveLane(dx > 0 ? 1 : -1);
+  else if (dy < -36) jump();
+}, { passive: true });
+const bindTap = (id, fn) => $(id).addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); fn(); }, { passive: false });
+bindTap('btnLeft', () => moveLane(-1));
+bindTap('btnRight', () => moveLane(1));
+bindTap('btnJump', () => jump());
+bindTap('cbtnRed', () => switchColor('red'));
+bindTap('cbtnBlue', () => switchColor('blue'));
+bindTap('cbtnYellow', () => switchColor('yellow'));
+$('btnStart').addEventListener('click', () => { Beat.init(); resetGame(); });
+$('btnRetry').addEventListener('click', () => resetGame());
+$('btnResume').addEventListener('click', () => togglePause());
+document.addEventListener('visibilitychange', () => { if (document.hidden && S.phase === 'playing') togglePause(); });
+// 触屏设备显示触控 UI
+if ('ontouchstart' in window) $('touchUI').style.display = 'block';
+updateHUD();
+
+/* ================= 调试接口（供自动化冒烟测试） ================= */
+window.__chroma = {
+  S, switchColor, moveLane, jump, resetGame,
+  tileAt: (lane, z) => tiles.get(Math.floor(z / SEG) + ',' + lane) || null,
+  aheadTile: (lookSec = 0.35) => tileUnder(S.lane, S.z + S.speedU * lookSec),
+  beatDelta: () => Beat.nearestDelta(),
+  coinCount: () => coins.filter(c => !c.taken).length
+};
+})();
+</script>
+</body>
+</html>
